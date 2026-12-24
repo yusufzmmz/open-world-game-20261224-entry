@@ -56,7 +56,7 @@ export function terrainAt(x, y) {
 export function buildScatter() {
   const rnd = seededRandom(20261224);
   const trees = [], rocks = [], flowers = [], houses = [], reeds = [];
-  for (let i = 0; i < 900; i++) {
+  for (let i = 0; i < 1500; i++) {
     const x = 60 + rnd() * (WORLD.w - 120), y = 60 + rnd() * (WORLD.h - 120);
     const t = terrainAt(x, y);
     if (t === "river") { if (rnd() < 0.5) reeds.push({ x, y, s: 0.7 + rnd() * 0.7 }); continue; }

@@ -1,9 +1,9 @@
-// OTTERFALL ATLAS — 8 Companions, 12 Landmarks, 12 Quests, 3 Modes, 1 Valley to Cross.
-// An original open-world browser game: Pip the otter crosses a hand-mapped valley on foot,
-// by cart, by raft and by glider, following a dotted route between named landmarks while
-// eight animal companions hand out twelve structured quests. Story Atlas, Free Roam and
-// Storm Trial modes share one 2600x1900 world with a live minimap, a full atlas map (M),
-// day cycle, weather, stamina, collectible atlas stamps and fireflies.
+// OTTERFALL ATLAS v2 — 12 Companions, 18 Landmarks, 24 Quests, 5 Modes, 36 Tools.
+// An original open-world browser game: Pip the otter crosses a living valley on foot, by
+// cart, by raft and by glider. Tide turns the river current, wind carries the glider, a
+// storm front sweeps the map and 18 bramble beasts guard the shortcuts. Twelve companions,
+// 24 quests, fishing, crafting, viewpoints and a river race share one 2600x1900 world
+// with a live minimap, a full atlas map (M), day cycle and 60 stamps / 36 fireflies.
 // This program hands the game in: it copies game/ and screenshots/ to /output and writes
 // /output/dossier.json with buildDossier from vendor/makefun-game.ts (kit copy, unchanged).
 // Serve locally with `node serve.ts`, then open http://localhost:8080.

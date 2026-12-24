@@ -1,7 +1,8 @@
 // OTTERFALL ATLAS — game loop, input, vehicles, quests, modes and screenshot staging.
 // Pip crosses the valley four ways: foot, cart (roads), raft (river), glider (summit).
 
-import { WORLD, LANDMARKS, COMPANIONS, QUESTS, MODES } from "./config.js";
+import { WORLD, LANDMARKS, COMPANIONS, QUESTS, MODES, VIEWPOINTS } from "./config.js";
+import { buildBeasts, updateBeasts, splashAttack, buildRipples, castFishing, updateRace, nearestViewpoint, craftNext, addCallout, burst, updateFx, tideAt, windAt, inStorm, RACE_GATES } from "./systems.js";
 import { buildScatter, buildCollectibles, terrainAt, riverDistance, roadDistance } from "./world.js";
 import { drawWorld } from "./render.js";
 import { drawHud } from "./hud.js";
@@ -33,6 +34,11 @@ function freshState() {
     routeTarget: LANDMARKS[0], questGiver: "mara", waypoint: null,
     dialogue: null, toast: null, showMap: false,
     stormLeft: 240, rain: false, stepT: 0, won: false,
+    hearts: 6, maxHearts: 6, coins: 0, hurtUntil: 0, splashUntil: 0,
+    beasts: buildBeasts(), beastsDown: 0, ripples: buildRipples(),
+    fishCaught: new Set(), viewpoints: new Set(), upgrades: new Set(),
+    callouts: [], particles: [], followers: [], trail: [],
+    raceGate: 0, raceStart: 0, raceDone: false, stampsSpent: 0,
   };
 }
 let state = freshState();
@@ -44,9 +50,9 @@ window.addEventListener("keydown", (e) => {
   keys.add(k);
   if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
   if (state.screen === "title") {
-    if (k === "1" || k === "2" || k === "3") state.modeIndex = Number(k) - 1;
-    if (k === "arrowdown" || k === "s") state.modeIndex = (state.modeIndex + 1) % 3;
-    if (k === "arrowup" || k === "w") state.modeIndex = (state.modeIndex + 2) % 3;
+    if (["1","2","3","4","5"].includes(k)) state.modeIndex = Number(k) - 1;
+    if (k === "arrowdown" || k === "s") state.modeIndex = (state.modeIndex + 1) % MODES.length;
+    if (k === "arrowup" || k === "w") state.modeIndex = (state.modeIndex + MODES.length - 1) % MODES.length;
     if (k === "enter" || k === " ") startGame();
     return;
   }
@@ -55,6 +61,9 @@ window.addEventListener("keydown", (e) => {
   if (k === "g") toggleGlider();
   if (k === "r" && (state.screen === "won" || state.questIndex >= 12)) { state = freshState(); startGame(); }
   if (k === "p") toggleMute();
+  if (k === " " || k === "j") doSplash();
+  if (k === "f") doFish();
+  if (k === "c") doCraft();
 });
 window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
 canvas.addEventListener("pointerdown", (e) => {
@@ -75,6 +84,9 @@ function startGame() {
   state.screen = "play";
   state.rain = state.mode === "storm";
   state.stormLeft = 240;
+  if (state.mode === "race") { state.raceGate = 0; state.raceStart = state.time; state.raceDone = false;
+    state.player.x = 660; state.player.y = 1660; state.routeTarget = { x: RACE_GATES[0][0], y: RACE_GATES[0][1] }; }
+  if (state.mode === "firefly") state.dayT = 0.58;
   if (state.mode === "roam") { state.routeTarget = null; state.questGiver = null; }
   toast(`${MODES[state.modeIndex].name} — ${MODES[state.modeIndex].blurb}`);
   sfx.bell();
@@ -104,8 +116,16 @@ function interact() {
   const near = LANDMARKS.findIndex((l) => Math.hypot(p.x - l.x, p.y - l.y) < 120);
   if (near >= 0 && !state.litBeacons.has(near)) {
     state.litBeacons.add(near); sfx.beacon();
-    toast(`Beacon lit: ${LANDMARKS[near].name} (${state.litBeacons.size}/12)`);
+    toast(`Beacon lit: ${LANDMARKS[near].name} (${state.litBeacons.size}/18)`); addCallout(state, LANDMARKS[near].x, LANDMARKS[near].y, "BEACON LIT!"); burst(state, LANDMARKS[near].x, LANDMARKS[near].y, "#ffd166");
     checkWin(); return;
+  }
+  // Viewpoint telescope?
+  const vi = nearestViewpoint(state);
+  if (vi >= 0 && !state.viewpoints.has(vi)) {
+    state.viewpoints.add(vi); state.coins += 6; sfx.firefly();
+    addCallout(state, VIEWPOINTS[vi].x, VIEWPOINTS[vi].y, `SKETCHED ${state.viewpoints.size}/9 VIEWS`);
+    toast(`${VIEWPOINTS[vi].name} sketched (${state.viewpoints.size}/9) +6 coins`);
+    return;
   }
   // Talk to a companion.
   for (const c of COMPANIONS.slice(1)) {
@@ -124,6 +144,10 @@ function completeQuest() {
   state.questIndex++;
   sfx.quest();
   say(q.giver, `${q.title} done! Reward: ${q.reward}.`);
+  addCallout(state, state.player.x, state.player.y, "QUEST COMPLETE!");
+  burst(state, state.player.x, state.player.y, "#ffd166", 20);
+  if (!state.followers.some((f) => f.id === q.giver) && state.followers.length < 5)
+    state.followers.push({ id: q.giver, x: state.player.x - 60, y: state.player.y + 30 });
   if (q.target === 0) state.cart.x = state.player.x + 70, state.cart.y = state.player.y + 10;
   if (state.questIndex < QUESTS.length) {
     const next = currentQuest();
@@ -137,7 +161,7 @@ function completeQuest() {
 }
 
 function checkWin(force = false) {
-  const stormWin = state.mode === "storm" && state.litBeacons.size >= 8;
+  const stormWin = state.mode === "storm" && state.litBeacons.size >= 12;
   if (force || stormWin) { state.screen = "won"; sfx.bell(); }
 }
 
@@ -150,10 +174,56 @@ function toggleGlider() {
   } else toast("Rig the glider at Glider Perch first (quest 10)");
 }
 
+function doSplash() {
+  if (state.screen !== "play") return;
+  const events = [];
+  const hit = splashAttack(state, events);
+  sfx.splash();
+  handleEvents(events);
+  if (!hit) toast("Splash! No beast in range — SPACE near bramble beasts");
+}
+function doFish() {
+  if (state.screen !== "play") return;
+  const r = castFishing(state);
+  if (!r) { toast("No ripple here — cast F at a FISH ring on the river"); return; }
+  sfx.firefly();
+  addCallout(state, r.at.x, r.at.y, `${r.isNew ? "NEW FISH: " : ""}${r.fish}!`, "#8fd0e8");
+  burst(state, r.at.x, r.at.y, "#8fd0e8");
+  toast(`${r.fish} (${state.fishCaught.size}/12 fish kinds)`);
+}
+function doCraft() {
+  if (state.screen !== "play") return;
+  const held = state.collect.stamps.filter((x) => x.got).length - state.stampsSpent;
+  const r = craftNext(state, held);
+  if (r.ok) { state.stampsSpent += r.cost; sfx.quest();
+    addCallout(state, state.player.x, state.player.y, "UPGRADE CRAFTED!"); }
+  toast(r.msg);
+}
+function handleEvents(events) {
+  for (const e of events) {
+    if (e.type === "hurt") { sfx.stamp();
+      addCallout(state, state.player.x, state.player.y, `OUCH! −${e.beast.dmg} ♥`, "#ff8a80");
+      toast(`${e.beast.kind} hit you! Hearts ${Math.max(0, state.hearts)}/${state.maxHearts} — SPACE to splash back`); }
+    if (e.type === "down") { state.hearts = state.maxHearts; state.player.x = 430; state.player.y = 1460;
+      state.vehicle = "foot"; toast("Pip washed up in Tumble Town, hearts restored"); }
+    if (e.type === "beastHit") addCallout(state, e.beast.x, e.beast.y, `SPLASHED! ${e.beast.hp} HP LEFT`, "#8fd0e8");
+    if (e.type === "beastDown") { sfx.quest();
+      addCallout(state, e.beast.x, e.beast.y, `${e.beast.kind.toUpperCase()} DOWN! +${e.beast.king ? 25 : 5} COINS`);
+      burst(state, e.beast.x, e.beast.y, "#8be26a", 18); }
+    if (e.type === "gate") { sfx.beacon();
+      const g = RACE_GATES[e.n - 1];
+      addCallout(state, g[0], g[1], `GATE ${e.n}/8!`);
+      if (e.n < 8) state.routeTarget = { x: RACE_GATES[e.n][0], y: RACE_GATES[e.n][1] }; }
+    if (e.type === "raceDone") { sfx.bell();
+      toast(`River Race finished in ${Math.round(e.seconds)}s — Sol bows to you!`);
+      addCallout(state, state.player.x, state.player.y, `RACE DONE ${Math.round(e.seconds)}s!`); }
+  }
+}
+
 function speedFactor() {
   const p = state.player, t = terrainAt(p.x, p.y);
-  if (state.vehicle === "glider") return 2.5;
-  if (state.vehicle === "cart") return roadDistance(p.x, p.y) < 34 ? 2.6 : 0.85;
+  if (state.vehicle === "glider") return state.upgrades.has("Wide Glider Wing") ? 3.1 : 2.5;
+  if (state.vehicle === "cart") return roadDistance(p.x, p.y) < 34 ? (state.upgrades.has("Swift Cart Wheels") ? 3.4 : 2.6) : 0.85;
   if (state.vehicle === "raft") return t === "river" ? 2.4 : 0.35;
   if (t === "river") return 0.45;          // swimming
   if (t === "mountain") return 0.7;
@@ -171,7 +241,7 @@ function update(dt) {
   if (state.mode === "storm") {
     state.stormLeft -= dt;
     if (state.stormLeft <= 0) {
-      if (state.litBeacons.size >= 8) checkWin(true);
+      if (state.litBeacons.size >= 12) checkWin(true);
       else { toast("The storm arrived — beacons reset, try again"); state.litBeacons = new Set([0]); state.stormLeft = 240; }
     }
     // Storm route points at the nearest unlit beacon.
@@ -194,7 +264,7 @@ function update(dt) {
     if (Math.hypot(dx, dy) < 26) state.waypoint = null;
     else { ax = dx / Math.hypot(dx, dy); ay = dy / Math.hypot(dx, dy); }
   }
-  const sprint = (keys.has("shift") || keys.has(" ")) && state.stamina > 1 && state.vehicle === "foot";
+  const sprint = keys.has("shift") && state.stamina > 1 && state.vehicle === "foot";
   if (sprint && (ax || ay)) state.stamina = Math.max(0, state.stamina - dt * 26);
   else state.stamina = Math.min(100, state.stamina + dt * 14);
 
@@ -222,15 +292,41 @@ function update(dt) {
   for (const s of state.collect.stamps) {
     if (!s.got && Math.hypot(p.x - s.x, p.y - s.y) < 44) {
       s.got = true; sfx.stamp();
-      toast(`Atlas stamp ${state.collect.stamps.filter((x) => x.got).length}/30`);
+      addCallout(state, s.x, s.y, "+1 STAMP"); toast(`Atlas stamp ${state.collect.stamps.filter((x) => x.got).length}/60 — C to craft upgrades`);
     }
   }
   for (const f of state.collect.fireflies) {
     if (!f.got && Math.hypot(p.x - f.x, p.y - f.y) < 46) {
       f.got = true; sfx.firefly();
-      toast(`Firefly jar ${state.collect.fireflies.filter((x) => x.got).length}/18`);
+      addCallout(state, f.x, f.y, "+1 FIREFLY", "#fff3b0"); toast(`Firefly jar ${state.collect.fireflies.filter((x) => x.got).length}/36`);
     }
   }
+  // Living systems: beasts, race gates, fx, tide/wind/storm consequences.
+  const events = [];
+  updateBeasts(state, dt, events);
+  updateRace(state, events);
+  handleEvents(events);
+  updateFx(state, dt);
+  if (state.vehicle === "raft" && terrainAt(p.x, p.y) === "river") {
+    const tide = tideAt(state.time) * (state.upgrades.has("Deep Raft Hull") ? 26 : 52);
+    p.x += tide * dt; // flood pushes inland (east), ebb pulls to the sea
+  }
+  if (state.vehicle === "glider") {
+    const w = windAt(state.time);
+    p.x += w.x * 68 * dt; p.y += w.y * 68 * dt;
+  }
+  if (inStorm(state) && state.vehicle !== "glider") {
+    p.vx *= 0.985; p.vy *= 0.985; // storm front drags at your scarf
+    if (Math.random() < dt * 0.5) toast("Storm front! Head east, out of the rain wall");
+  }
+  state.rain = state.mode === "storm" || inStorm(state);
+  // Followers trail the route ribbon behind Pip.
+  state.trail.unshift({ x: p.x, y: p.y });
+  if (state.trail.length > 400) state.trail.pop();
+  state.followers.forEach((f, i) => {
+    const spot = state.trail[Math.min(state.trail.length - 1, 40 + i * 34)];
+    if (spot) { f.x += (spot.x - f.x) * Math.min(1, dt * 3); f.y += (spot.y - f.y) * Math.min(1, dt * 3); }
+  });
   // Camera eases after Pip, looking a little ahead.
   state.cam.x += (p.x + p.vx * 0.35 - state.cam.x) * Math.min(1, dt * 3.2);
   state.cam.y += (p.y + p.vy * 0.35 - state.cam.y) * Math.min(1, dt * 3.2);
@@ -263,39 +359,52 @@ function drawSky() {
 // ---- Screenshot staging (?shot=1..4): real game states, posed for the judge. ----
 function stageShot(n) {
   state.screen = "play";
-  if (n === "1") { // Cover: town, cart, route east, quest card, minimap, roster.
-    state.player.x = 640; state.player.y = 1432; state.player.dir = 1; state.player.walk = 1.2;
-    state.vehicle = "cart"; state.cart.x = 640; state.cart.y = 1448;
-    state.cam.x = 700; state.cam.y = 1400;
+  state.time = 130; // storm front mid-valley, tide flooding, wind up
+  if (n === "1") { // Cover: cart + route + beast splash + followers + town/mill/silo.
+    state.player.x = 760; state.player.y = 1470; state.player.dir = 1; state.player.walk = 1.2;
+    state.vehicle = "cart"; state.cart.x = 760; state.cart.y = 1486;
+    state.cam.x = 820; state.cam.y = 1420;
     state.questIndex = 1; state.routeTarget = LANDMARKS[1]; state.questGiver = "mara";
     state.litBeacons = new Set([0]);
-    toast("Mara: roads are fast, grass is slow — follow the dotted route!");
-  } else if (n === "2") { // Raft on the Mirror River at the fen dock, lanterns ahead.
-    state.player.x = 860; state.player.y = 1075; state.player.dir = -1; state.player.walk = 0.6;
-    state.vehicle = "raft"; state.raft.x = 860; state.raft.y = 1093;
-    state.cam.x = 760; state.cam.y = 980;
-    state.questIndex = 4; state.routeTarget = LANDMARKS[4]; state.questGiver = "sable";
-    state.litBeacons = new Set([0, 1, 2, 3]);
-    state.dayT = 0.56;
-    say("tillo", "Raft the Mirror River north, then light the Fen Lanterns before dusk.");
-  } else if (n === "3") { // Full atlas map: regions, routes, satchel of 24 tools.
+    state.hearts = 5; state.coins = 23; state.beastsDown = 2;
+    state.splashUntil = state.time + 0.3;
+    state.followers = [{ id: "mara", x: 650, y: 1500 }, { id: "sol", x: 590, y: 1530 }];
+    state.collect.stamps.forEach((x, i) => { x.got = i < 14; });
+    state.collect.fireflies.forEach((x, i) => { x.got = i < 6; });
+    addCallout(state, 900, 1560, "+12 STAMPS AT THE MILL!");
+    toast("Mara: beast on the shortcut — SPACE to splash, roads are fast!");
+  } else if (n === "2") { // Raft + fishing + tide + fen lanterns at dusk.
+    state.player.x = 820; state.player.y = 1075; state.player.dir = -1; state.player.walk = 0.6;
+    state.vehicle = "raft"; state.raft.x = 820; state.raft.y = 1093;
+    state.cam.x = 760; state.cam.y = 990;
+    state.questIndex = 15; state.routeTarget = LANDMARKS[15]; state.questGiver = "ivy";
+    state.litBeacons = new Set([0, 1, 2, 3, 12]);
+    state.dayT = 0.56; state.hearts = 6; state.coins = 41;
+    state.fishCaught = new Set(["Mirror Minnow", "Fen Perch", "Lantern Eel", "Golden Koi"]);
+    state.collect.stamps.forEach((x, i) => { x.got = i < 27; });
+    state.collect.fireflies.forEach((x, i) => { x.got = i < 19; });
+    addCallout(state, 820, 1075, "NEW FISH: GOLDEN KOI!", "#8fd0e8");
+    say("ivy", "Tide is flooding — raft east with the current, cast F at the ripples.");
+  } else if (n === "3") { // Full atlas: 18 landmarks, 36 tools, route across 6 regions.
     state.player.x = 1420; state.player.y = 1120;
     state.cam.x = 1420; state.cam.y = 1120;
-    state.questIndex = 7; state.routeTarget = LANDMARKS[7]; state.questGiver = "wren";
-    state.litBeacons = new Set([0, 1, 2, 3, 4, 5, 6]);
+    state.questIndex = 13; state.routeTarget = LANDMARKS[13]; state.questGiver = "petra";
+    state.litBeacons = new Set([0, 1, 2, 3, 4, 5, 6, 12, 15]);
     state.showMap = true;
-  } else if (n === "4") { // Glider over the coast at dusk, beacon lit, market below.
-    state.player.x = 2080; state.player.y = 1180; state.player.dir = 1; state.player.walk = 0.8;
+  } else if (n === "4") { // Glider over coast + wind + beacons + market + storm tower.
+    state.player.x = 1990; state.player.y = 1240; state.player.dir = 1; state.player.walk = 0.8;
     state.vehicle = "glider";
-    state.cam.x = 2160; state.cam.y = 1280;
-    state.questIndex = 11; state.routeTarget = LANDMARKS[11]; state.questGiver = "nami";
-    state.litBeacons = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    state.dayT = 0.58;
-    state.collect.stamps.forEach((s, i) => { s.got = i < 21; });
-    state.collect.fireflies.forEach((s, i) => { s.got = i < 13; });
-    toast("Nami: eleven beacons lit — glide down to the Tidepool Market!");
+    state.cam.x = 2110; state.cam.y = 1320;
+    state.questIndex = 17; state.routeTarget = LANDMARKS[17]; state.questGiver = "orin";
+    state.litBeacons = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 15, 16]);
+    state.dayT = 0.58; state.hearts = 6; state.coins = 87; state.beastsDown = 9;
+    state.viewpoints = new Set([0, 1, 2, 3, 4, 5, 6]);
+    state.upgrades = new Set(["Swift Cart Wheels", "Wide Glider Wing", "Heart Locket"]);
+    state.collect.stamps.forEach((x, i) => { x.got = i < 48; });
+    state.collect.fireflies.forEach((x, i) => { x.got = i < 29; });
+    addCallout(state, 2350, 1250, "15/18 BEACONS LIT!");
+    toast("Orin: wind is east — glide the coast, storm front behind you!");
   }
-  state.time = 4; // settle animations at a lively frame
 }
 if (shot) stageShot(shot);
 

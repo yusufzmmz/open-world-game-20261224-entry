@@ -1,7 +1,8 @@
 // OTTERFALL ATLAS — rendering: terrain, river, roads, landmarks, animals, vehicles.
 // Top-down with soft shadows and labelled landmarks so screenshots read at a glance.
 
-import { WORLD, LANDMARKS, COMPANIONS } from "./config.js";
+import { WORLD, LANDMARKS, COMPANIONS, VIEWPOINTS } from "./config.js";
+import { RACE_GATES, stormFrontX } from "./systems.js";
 import { RIVER, ROADS, terrainAt } from "./world.js";
 
 const TERRAIN_COLORS = {
@@ -12,27 +13,28 @@ const TERRAIN_COLORS = {
 export function drawWorld(ctx, state, view) {
   const { cam, scatter, collect, time, litBeacons } = state;
   const W = view.w, H = view.h;
+  const Z = 0.74; // zoomed out: more valley, route and landmarks per screenshot
   // Terrain tiles (only the visible window).
   const tile = 130;
-  const x0 = Math.floor((cam.x - W / 2) / tile) * tile, x1 = cam.x + W / 2 + tile;
-  const y0 = Math.floor((cam.y - H / 2) / tile) * tile, y1 = cam.y + H / 2 + tile;
+  const x0 = Math.floor((cam.x - W / 2 / Z) / tile) * tile, x1 = cam.x + W / 2 / Z + tile;
+  const y0 = Math.floor((cam.y - H / 2 / Z) / tile) * tile, y1 = cam.y + H / 2 / Z + tile;
   for (let x = x0; x < x1; x += tile) {
     for (let y = y0; y < y1; y += tile) {
       const t = terrainAt(x + tile / 2, y + tile / 2);
       ctx.fillStyle = TERRAIN_COLORS[t];
-      ctx.fillRect(x - cam.x + W / 2, y - cam.y + H / 2, tile + 1, tile + 1);
+      ctx.fillRect((x - cam.x) * Z + W / 2, (y - cam.y) * Z + H / 2, tile * Z + 1, tile * Z + 1);
       if (t === "fields") { // crop rows
         ctx.strokeStyle = "rgba(160,120,30,.35)"; ctx.lineWidth = 3;
         for (let r = 14; r < tile; r += 26) {
           ctx.beginPath();
-          ctx.moveTo(x - cam.x + W / 2, y + r - cam.y + H / 2);
-          ctx.lineTo(x + tile - cam.x + W / 2, y + r - cam.y + H / 2);
+          ctx.moveTo((x - cam.x) * Z + W / 2, (y + r - cam.y) * Z + H / 2);
+          ctx.lineTo((x + tile - cam.x) * Z + W / 2, (y + r - cam.y) * Z + H / 2);
           ctx.stroke();
         }
       }
     }
   }
-  const sx = (x) => x - cam.x + W / 2, sy = (y) => y - cam.y + H / 2;
+  const sx = (x) => (x - cam.x) * Z + W / 2, sy = (y) => (y - cam.y) * Z + H / 2;
   const visible = (x, y, m = 90) => sx(x) > -m && sx(x) < W + m && sy(y) > -m && sy(y) < H + m;
 
   // Coast water on the east edge.
@@ -42,6 +44,23 @@ export function drawWorld(ctx, state, view) {
   for (let i = 0; i < 26; i++) {
     const wy = ((i * 173 + time * 22) % (H + 60)) - 30;
     ctx.fillRect(sx(2460) + (i % 5) * 34, wy, 26, 4);
+  }
+
+  // Distant horizon: Kettle peaks + drifting clouds frame the valley.
+  ctx.fillStyle = "rgba(90,110,140,.35)";
+  for (let i = 0; i < 7; i++) {
+    const px = sx(1500 + i * 190), py = sy(120);
+    if (px < -160 || px > W + 160) continue;
+    ctx.beginPath(); ctx.moveTo(px - 130, py + 90); ctx.lineTo(px, py - 90); ctx.lineTo(px + 130, py + 90); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.8)";
+    ctx.beginPath(); ctx.moveTo(px - 26, py - 52); ctx.lineTo(px, py - 90); ctx.lineTo(px + 26, py - 52); ctx.fill();
+    ctx.fillStyle = "rgba(90,110,140,.35)";
+  }
+  ctx.fillStyle = "rgba(255,255,255,.55)";
+  for (let i = 0; i < 6; i++) {
+    const cx = ((i * 331 + time * 14) % (W + 260)) - 130, cy = 46 + (i % 3) * 34;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 62, 17, 0, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + 34, cy + 6, 44, 13, 0, 0, 6.29); ctx.fill();
   }
 
   // River with banks and moving sparkle.
@@ -84,6 +103,46 @@ export function drawWorld(ctx, state, view) {
     ctx.beginPath(); ctx.arc(sx(state.waypoint.x), sy(state.waypoint.y), 9, 0, 6.29); ctx.fill();
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke();
   }
+
+  // Storm front wall sweeping the valley (dark rain west of the edge).
+  const front = stormFrontX(time);
+  if (time > 60 && sx(front) > -80) {
+    ctx.fillStyle = "rgba(24,32,64,.42)";
+    ctx.fillRect(0, 0, Math.min(W, sx(front)), H);
+    ctx.strokeStyle = "rgba(190,225,255,.8)"; ctx.lineWidth = 4; ctx.setLineDash([10, 14]);
+    ctx.beginPath(); ctx.moveTo(sx(front), 0); ctx.lineTo(sx(front), H); ctx.stroke(); ctx.setLineDash([]);
+    labelPlate(ctx, Math.min(W - 90, sx(front) - 6), 118, "STORM FRONT →", "#bfe9f7", 14);
+  }
+  // Fishing ripple rings.
+  for (const r of state.ripples || []) {
+    if (!visible(r.x, r.y, 60)) continue;
+    for (let k = 0; k < 3; k++) {
+      const rr = 10 + ((time * 22 + r.phase * 20 + k * 13) % 40);
+      ctx.strokeStyle = `rgba(255,255,255,${0.75 - rr / 70})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(sx(r.x), sy(r.y), rr, rr * 0.45, 0, 0, 6.29); ctx.stroke();
+    }
+    ctx.fillStyle = "#ffd166"; ctx.font = "bold 15px system-ui"; ctx.textAlign = "center";
+    ctx.fillText("FISH · F", sx(r.x), sy(r.y) - 34);
+  }
+  // River Race gates.
+  if (state.mode === "race") RACE_GATES.forEach(([gx, gy], i) => {
+    if (!visible(gx, gy, 90)) return;
+    ctx.strokeStyle = i === state.raceGate ? "#ffd166" : "rgba(255,255,255,.55)";
+    ctx.lineWidth = i === state.raceGate ? 7 : 4;
+    ctx.beginPath(); ctx.arc(sx(gx), sy(gy), 44 + Math.sin(time * 4) * 4, 0, 6.29); ctx.stroke();
+    labelPlate(ctx, sx(gx), sy(gy) - 58, `GATE ${i + 1}/8`, "#ffd166", 13);
+  });
+  // Viewpoint telescopes.
+  VIEWPOINTS.forEach((v, i) => {
+    if (!visible(v.x, v.y, 80)) return;
+    ctx.strokeStyle = "#8a623d"; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(sx(v.x), sy(v.y)); ctx.lineTo(sx(v.x) - 12, sy(v.y) + 26);
+    ctx.moveTo(sx(v.x), sy(v.y)); ctx.lineTo(sx(v.x) + 12, sy(v.y) + 26); ctx.stroke();
+    ctx.save(); ctx.translate(sx(v.x), sy(v.y) - 8); ctx.rotate(-0.5);
+    ctx.fillStyle = state.viewpoints.has(i) ? "#ffd166" : "#c9a86a";
+    roundRect(ctx, -6, -8, 46, 15, 6); ctx.fill(); ctx.restore();
+    if (state.viewpoints.has(i)) labelPlate(ctx, sx(v.x), sy(v.y) - 44, "✓ " + v.name, "#ffd166", 12);
+  });
 
   // Scatter, sorted by y for overlap.
   const items = [];
@@ -139,6 +198,36 @@ export function drawWorld(ctx, state, view) {
   if (state.vehicle === "glider") drawGlider(ctx, sx(p.x), sy(p.y), p);
   drawAnimal(ctx, sx(p.x), sy(p.y) - (state.vehicle === "glider" ? 46 : 0), COMPANIONS[0], p.walk, 1.18, p.dir);
   labelPlate(ctx, sx(p.x), sy(p.y) - (state.vehicle === "glider" ? 118 : 72), "Pip · YOU", "#ffd166", 14);
+
+  // Bramble beasts: spiky, labelled, hp pips — splash them with SPACE.
+  for (const b of state.beasts || []) {
+    if (b.dead || !visible(b.x, b.y, 110)) continue;
+    drawBeast(ctx, sx(b.x), sy(b.y), b, time);
+    labelPlate(ctx, sx(b.x), sy(b.y) - 66, b.kind.toUpperCase(), b.state === "chase" ? "#ff8a80" : "#d7e8dc", 12);
+  }
+  // Companion followers on the route ribbon.
+  (state.followers || []).forEach((f, i) => {
+    const c = COMPANIONS.find((x) => x.id === f.id);
+    if (c && visible(f.x, f.y, 90)) drawAnimal(ctx, sx(f.x), sy(f.y), c, time * 2 + i, 0.92);
+  });
+  // Splash attack ring.
+  if (state.splashUntil && time < state.splashUntil) {
+    const r = 150 - (state.splashUntil - time) * 260;
+    ctx.strokeStyle = "rgba(143,208,232,.95)"; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), Math.max(24, r), 0, 6.29); ctx.stroke();
+    labelPlate(ctx, sx(p.x), sy(p.y) - 104, "SPLASH!", "#8fd0e8", 17);
+  }
+  // Particles + floating callouts (+5 COINS, QUEST COMPLETE, ...).
+  for (const pt of state.particles || []) {
+    ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(sx(pt.x), sy(pt.y), 5, 0, 6.29); ctx.fill();
+  }
+  for (const c of state.callouts || []) {
+    const rise = (time - c.born) * 34;
+    ctx.font = "bold 24px system-ui"; ctx.textAlign = "center";
+    ctx.lineWidth = 5; ctx.strokeStyle = "rgba(13,34,29,.9)";
+    ctx.strokeText(c.msg, sx(c.x), sy(c.y) - 90 - rise);
+    ctx.fillStyle = c.color; ctx.fillText(c.msg, sx(c.x), sy(c.y) - 90 - rise);
+  }
 
   // World border posts.
   ctx.fillStyle = "rgba(20,40,30,.25)";
@@ -330,6 +419,40 @@ function drawLandmark(ctx, x, y, l, lit, time) {
         ctx.beginPath(); ctx.moveTo(dx - 38, -34); ctx.lineTo(dx, -66); ctx.lineTo(dx + 38, -34); ctx.fill();
       }
       break;
+    case "dam":
+      ctx.fillStyle = "#7a5230"; for (let i = 0; i < 7; i++) ctx.fillRect(-56 + i * 16, -34 - (i % 2) * 8, 13, 40);
+      ctx.fillStyle = "#5fb4d6"; ctx.fillRect(-60, -14, 120, 10);
+      break;
+    case "gate":
+      ctx.strokeStyle = "#3d5a34"; ctx.lineWidth = 11;
+      ctx.beginPath(); ctx.arc(0, 8, 54, 3.14, 0); ctx.stroke();
+      ctx.fillStyle = "#2d4a22";
+      for (let i = 0; i < 9; i++) { const a = 3.14 + i * 0.39; ctx.beginPath(); ctx.arc(Math.cos(a) * 54, 8 + Math.sin(a) * 54, 9, 0, 6.29); ctx.fill(); }
+      break;
+    case "arch":
+      ctx.strokeStyle = "#e76f51"; ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.moveTo(-52, 0); ctx.lineTo(-52, -70); ctx.lineTo(52, -70); ctx.lineTo(52, 0); ctx.stroke();
+      ctx.fillStyle = "#fff"; for (let i = 0; i < 6; i++) ctx.fillRect(-52 + i * 18, -70, 9, 12);
+      break;
+    case "stones":
+      ctx.fillStyle = "#90a4ae";
+      for (const [dx, r] of [[-36, 22], [0, 30], [38, 20]]) { ctx.beginPath(); ctx.ellipse(dx, -8, r, r * 0.55, 0, 0, 6.29); ctx.fill(); }
+      ctx.strokeStyle = "#6d4a2f"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(0, -30); ctx.quadraticCurveTo(40, -78, 74, -44); ctx.stroke();
+      break;
+    case "mill":
+      ctx.fillStyle = "#f4e3c1"; ctx.fillRect(-24, -84, 48, 84);
+      ctx.strokeStyle = "#8a623d"; ctx.lineWidth = 8;
+      for (let i = 0; i < 4; i++) {
+        const a = i * 1.57 + time * 0.9;
+        ctx.beginPath(); ctx.moveTo(0, -92); ctx.lineTo(Math.cos(a) * 52, -92 + Math.sin(a) * 52); ctx.stroke();
+      }
+      break;
+    case "tower":
+      ctx.fillStyle = "#607d8b"; ctx.fillRect(-22, -118, 44, 118);
+      ctx.fillStyle = "#37474f"; ctx.beginPath(); ctx.moveTo(-32, -116); ctx.lineTo(0, -152); ctx.lineTo(32, -116); ctx.fill();
+      ctx.fillStyle = "#ffe9a8"; ctx.fillRect(-12, -104, 24, 22);
+      break;
     default:
       ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, -40, 26, 0, 6.29); ctx.fill();
   }
@@ -429,4 +552,31 @@ function drawGlider(ctx, x, y, p) {
   ctx.strokeStyle = "#5d4037"; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(-60, -4); ctx.lineTo(0, 34); ctx.lineTo(60, -4); ctx.stroke();
   ctx.restore();
+}
+
+export function drawBeast(ctx, x, y, b, time) {
+  const s = b.king ? 1.18 : 0.82, bob = Math.sin(time * 7 + b.phase) * 3;
+  shadow(ctx, x, y + 6, 34 * s, 11 * s);
+  ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
+  ctx.fillStyle = b.flash > 0 ? "#ffffff" : b.body;
+  ctx.beginPath(); ctx.ellipse(0, -24, 34, 27, 0, 0, 6.29); ctx.fill();
+  ctx.fillStyle = b.spike;
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI + (i / 8) * Math.PI;
+    const bx = Math.cos(a) * 30, by = -24 + Math.sin(a) * 24;
+    ctx.beginPath(); ctx.moveTo(bx - 7, by); ctx.lineTo(bx, by - 24); ctx.lineTo(bx + 7, by); ctx.fill();
+  }
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(-11, -30, 7, 0, 6.29); ctx.arc(12, -30, 7, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#b71c1c";
+  ctx.beginPath(); ctx.arc(-11, -30, 3.4, 0, 6.29); ctx.arc(12, -30, 3.4, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = "#263238"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, -12, 13, 0.15, 2.99); ctx.stroke();
+  ctx.fillStyle = "#fff";
+  for (const dx of [-9, 0, 9]) { ctx.beginPath(); ctx.moveTo(dx - 4, -13); ctx.lineTo(dx, -3); ctx.lineTo(dx + 4, -13); ctx.fill(); }
+  ctx.restore();
+  for (let i = 0; i < b.maxHp; i++) {
+    ctx.fillStyle = i < b.hp ? "#ff5964" : "rgba(255,255,255,.3)";
+    ctx.beginPath(); ctx.arc(x + (i - (b.maxHp - 1) / 2) * 15, y - 58 * s, 5.5, 0, 6.29); ctx.fill();
+  }
 }
