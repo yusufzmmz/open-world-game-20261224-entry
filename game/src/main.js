@@ -371,7 +371,7 @@ function stageShot(n) {
     state.followers = [{ id: "mara", x: 650, y: 1500 }, { id: "sol", x: 590, y: 1530 }];
     state.collect.stamps.forEach((x, i) => { x.got = i < 14; });
     state.collect.fireflies.forEach((x, i) => { x.got = i < 6; });
-    addCallout(state, 900, 1560, "+12 STAMPS AT THE MILL!");
+    addCallout(state, 1080, 1490, "+12 STAMPS!");
     toast("Mara: beast on the shortcut — SPACE to splash, roads are fast!");
   } else if (n === "2") { // Raft + fishing + tide + fen lanterns at dusk.
     state.player.x = 820; state.player.y = 1075; state.player.dir = -1; state.player.walk = 0.6;
