@@ -40,8 +40,16 @@ export function drawHud(ctx, state, view) {
   if (state.screen === "won") drawWon(ctx, state, view);
 }
 
+// Eight-point compass word for a world-space delta (screen y grows southward).
+function compassWord(dx, dy) {
+  if (Math.hypot(dx, dy) < 40) return "· here";
+  const words = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"];
+  const idx = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+  return "· " + words[(idx + 8) % 8];
+}
+
 function drawQuestCard(ctx, state) {
-  panel(ctx, 16, 92, 330, 168);
+  panel(ctx, 16, 92, 330, 184);
   const mode = MODES.find((m) => m.id === state.mode);
   text(ctx, mode.name.toUpperCase(), 34, 120, 14, "#8fd0e8", "left", true);
   if (state.mode === "storm") {
@@ -59,9 +67,16 @@ function drawQuestCard(ctx, state) {
   text(ctx, done ? "Every landmark lit" : q.title, 34, 174, 21, "#fff", "left", true);
   const target = LANDMARKS[q.target];
   const dist = Math.round(Math.hypot(state.player.x - target.x, state.player.y - target.y) / 10);
-  text(ctx, done ? "Free roam the valley" : `→ ${target.name} · ${dist} paces`, 34, 200, 16, "#ffe9a8", "left", true);
-  text(ctx, done ? "Press R to play again" : `Reward: ${q.reward}`, 34, 224, 14, "#d7e8dc");
-  text(ctx, "E interact · M atlas map · click = waypoint", 34, 246, 13, "#a9c6b4");
+  // Compass bearing so the route reads even when the dotted line leaves the screen.
+  const bearing = compassWord(target.x - state.player.x, target.y - state.player.y);
+  text(ctx, done ? "Free roam the valley" : `→ ${target.name} · ${dist} paces ${bearing}`, 34, 200, 16, "#ffe9a8", "left", true);
+  // Quest progress pips: one per quest, filled as the atlas fills in.
+  for (let i = 0; i < QUESTS.length; i++) {
+    ctx.fillStyle = i < state.questIndex ? "#ffd166" : "rgba(255,255,255,.28)";
+    ctx.beginPath(); ctx.arc(40 + i * 18, 212, 5, 0, 6.29); ctx.fill();
+  }
+  text(ctx, done ? "Press R to play again" : `Reward: ${q.reward}`, 34, 238, 14, "#d7e8dc");
+  text(ctx, "E interact · M atlas map · click = waypoint", 34, 260, 13, "#a9c6b4");
 }
 
 function drawCounters(ctx, state, view) {
