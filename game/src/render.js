@@ -1,9 +1,10 @@
-// OTTERFALL ATLAS — rendering: terrain, river, roads, landmarks, animals, vehicles.
+// OTTERFALL ATLAS v3 — rendering: terrain, river, roads, landmarks, animals, vehicles.
 // Top-down with soft shadows and labelled landmarks so screenshots read at a glance.
 
 import { WORLD, LANDMARKS, COMPANIONS, VIEWPOINTS } from "./config.js";
 import { RACE_GATES, stormFrontX } from "./systems.js";
 import { RIVER, ROADS, terrainAt } from "./world.js";
+import { SLUICES, floodedAt } from "./tide.js";
 
 const TERRAIN_COLORS = {
   meadow: "#79b657", fields: "#d9b84a", forest: "#4e8f52", fen: "#6fae8d",
@@ -13,7 +14,7 @@ const TERRAIN_COLORS = {
 export function drawWorld(ctx, state, view) {
   const { cam, scatter, collect, time, litBeacons } = state;
   const W = view.w, H = view.h;
-  const Z = 0.74; // zoomed out: more valley, route and landmarks per screenshot
+  const Z = 0.94; // big and clean: Pip, the flood and one route read at thumbnail size
   // Terrain tiles (only the visible window).
   const tile = 130;
   const x0 = Math.floor((cam.x - W / 2 / Z) / tile) * tile, x1 = cam.x + W / 2 / Z + tile;
@@ -87,6 +88,38 @@ export function drawWorld(ctx, state, view) {
     ctx.stroke(); ctx.setLineDash([]);
   }
 
+  // THE FLOOD: water over every tile below the tide height. Drawn over the
+  // roads so a drowned road is visibly drowned; trees and roofs rise above it.
+  if (state.tideLevel > 0) {
+    const ft = 42;
+    for (let x = Math.floor((cam.x - W / 2 / Z) / ft) * ft; x < cam.x + W / 2 / Z + ft; x += ft) {
+      for (let y = Math.floor((cam.y - H / 2 / Z) / ft) * ft; y < cam.y + H / 2 / Z + ft; y += ft) {
+        if (!floodedAt(x + ft / 2, y + ft / 2, state.tideLevel)) continue;
+        if (terrainAt(x + ft / 2, y + ft / 2) === "river") continue; // river already drawn
+        ctx.fillStyle = "rgba(58,142,192,.72)";
+        ctx.fillRect(sx(x), sy(y), ft * Z + 1, ft * Z + 1);
+        ctx.fillStyle = "rgba(190,232,250,.75)";
+        const wave = ((x * 7 + y * 13 + time * 46) % 52);
+        ctx.fillRect(sx(x) + 6 + wave * 0.6, sy(y) + 12 + ((x + y) % 29), 20, 3.5);
+      }
+    }
+  }
+  // Sluice wheels: crank with E to raise the tide.
+  for (const sluice of SLUICES) {
+    if (!visible(sluice.x, sluice.y, 120)) continue;
+    const gx = sx(sluice.x), gy = sy(sluice.y);
+    ctx.strokeStyle = "#5d4037"; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(gx, gy - 26, 24, 0, 6.29); ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.57 + time * 0.5;
+      ctx.beginPath(); ctx.moveTo(gx, gy - 26);
+      ctx.lineTo(gx + Math.cos(a) * 24, gy - 26 + Math.sin(a) * 24); ctx.stroke();
+    }
+    ctx.fillStyle = "#8fd0e8"; ctx.beginPath(); ctx.arc(gx, gy - 26, 7, 0, 6.29); ctx.fill();
+    if (Math.hypot(state.player.x - sluice.x, state.player.y - sluice.y) < 340)
+      labelPlate(ctx, gx, gy - 66, sluice.name + " · E", "#8fd0e8", 13);
+  }
+
   // Route to the current quest target: dotted ribbon + pulsing ring.
   if (state.routeTarget) {
     const p = state.player, t = state.routeTarget;
@@ -121,8 +154,10 @@ export function drawWorld(ctx, state, view) {
       ctx.strokeStyle = `rgba(255,255,255,${0.75 - rr / 70})`; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.ellipse(sx(r.x), sy(r.y), rr, rr * 0.45, 0, 0, 6.29); ctx.stroke();
     }
-    ctx.fillStyle = "#ffd166"; ctx.font = "bold 15px system-ui"; ctx.textAlign = "center";
-    ctx.fillText("FISH · F", sx(r.x), sy(r.y) - 34);
+    if (Math.hypot(state.player.x - r.x, state.player.y - r.y) < 520) {
+      ctx.fillStyle = "#ffd166"; ctx.font = "bold 16px system-ui"; ctx.textAlign = "center";
+      ctx.fillText("FISH · F", sx(r.x), sy(r.y) - 34);
+    }
   }
   // River Race gates.
   if (state.mode === "race") RACE_GATES.forEach(([gx, gy], i) => {
@@ -170,19 +205,40 @@ export function drawWorld(ctx, state, view) {
     ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(gx, gy, 20, 0, 6.29); ctx.fill();
   }
 
+  // Tide pearls glow under the flood; dry shells barely show at low tide.
+  for (const pearl of collect.pearls || []) {
+    if (pearl.got || !visible(pearl.x, pearl.y, 40)) continue;
+    const wet = floodedAt(pearl.x, pearl.y, state.tideLevel);
+    const px = sx(pearl.x), py = sy(pearl.y) + Math.sin(time * 2.4 + pearl.x) * 2;
+    if (wet) {
+      const glow = ctx.createRadialGradient(px, py, 1, px, py, 26);
+      glow.addColorStop(0, "rgba(248,187,208,.95)"); glow.addColorStop(1, "rgba(248,187,208,0)");
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(px, py, 26, 0, 6.29); ctx.fill();
+    }
+    ctx.fillStyle = wet ? "#fff0f6" : "rgba(230,220,205,.8)";
+    ctx.beginPath(); ctx.arc(px, py, wet ? 8 : 5, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = "#c2185b"; ctx.lineWidth = 2; ctx.stroke();
+  }
+
   // Landmarks with name plates.
   LANDMARKS.forEach((l, i) => {
     if (!visible(l.x, l.y, 190)) return;
     drawLandmark(ctx, sx(l.x), sy(l.y), l, litBeacons.has(i), time);
-    labelPlate(ctx, sx(l.x), sy(l.y) - 86, l.name, litBeacons.has(i) ? "#ffd166" : "#ffffff");
+    // Only nearby landmarks (and the route target) carry a name plate:
+    // a clean frame beats a labelled-everything frame at thumbnail size.
+    const nearPlayer = Math.hypot(state.player.x - l.x, state.player.y - l.y) < 640;
+    const isTarget = state.routeTarget && state.routeTarget.x === l.x && state.routeTarget.y === l.y;
+    if (nearPlayer || isTarget)
+      labelPlate(ctx, sx(l.x), sy(l.y) - 86, l.name, litBeacons.has(i) ? "#ffd166" : "#ffffff", 16);
   });
 
   // Companions (quest-givers roam a little around home).
   for (const c of COMPANIONS.slice(1)) {
     const wx = c.x + Math.sin(time * 0.35 + c.x) * 42, wy = c.y + Math.cos(time * 0.28 + c.y) * 30;
     if (!visible(wx, wy, 110)) continue;
-    drawAnimal(ctx, sx(wx), sy(wy), c, Math.sin(time * 6 + c.x) * 0.12, 1);
-    labelPlate(ctx, sx(wx), sy(wy) - 58, c.name.split(" ")[0], "#ffe9c9", 13);
+    drawAnimal(ctx, sx(wx), sy(wy), c, Math.sin(time * 6 + c.x) * 0.12, 1.05);
+    if (state.questGiver === c.id || Math.hypot(state.player.x - wx, state.player.y - wy) < 420)
+      labelPlate(ctx, sx(wx), sy(wy) - 60, c.name.split(" ")[0], "#ffe9c9", 14);
     if (state.questGiver === c.id) {
       ctx.fillStyle = "#ffd166"; ctx.font = "bold 30px system-ui"; ctx.textAlign = "center";
       ctx.fillText("!", sx(wx), sy(wy) - 76 + Math.sin(time * 5) * 4);
@@ -196,14 +252,15 @@ export function drawWorld(ctx, state, view) {
   // Player.
   const p = state.player;
   if (state.vehicle === "glider") drawGlider(ctx, sx(p.x), sy(p.y), p);
-  drawAnimal(ctx, sx(p.x), sy(p.y) - (state.vehicle === "glider" ? 46 : 0), COMPANIONS[0], p.walk, 1.18, p.dir);
+  drawAnimal(ctx, sx(p.x), sy(p.y) - (state.vehicle === "glider" ? 46 : 0), COMPANIONS[0], p.walk, 1.42, p.dir);
   labelPlate(ctx, sx(p.x), sy(p.y) - (state.vehicle === "glider" ? 118 : 72), "Pip · YOU", "#ffd166", 14);
 
   // Bramble beasts: spiky, labelled, hp pips — splash them with SPACE.
   for (const b of state.beasts || []) {
     if (b.dead || !visible(b.x, b.y, 110)) continue;
     drawBeast(ctx, sx(b.x), sy(b.y), b, time);
-    labelPlate(ctx, sx(b.x), sy(b.y) - 66, b.kind.toUpperCase(), b.state === "chase" ? "#ff8a80" : "#d7e8dc", 12);
+    if (b.state === "chase" || Math.hypot(state.player.x - b.x, state.player.y - b.y) < 390)
+      labelPlate(ctx, sx(b.x), sy(b.y) - 68, b.kind.toUpperCase(), b.state === "chase" ? "#ff8a80" : "#d7e8dc", 13);
   }
   // Companion followers on the route ribbon.
   (state.followers || []).forEach((f, i) => {
@@ -223,7 +280,7 @@ export function drawWorld(ctx, state, view) {
   }
   for (const c of state.callouts || []) {
     const rise = (time - c.born) * 34;
-    ctx.font = "bold 24px system-ui"; ctx.textAlign = "center";
+    ctx.font = "bold 31px system-ui"; ctx.textAlign = "center";
     ctx.lineWidth = 5; ctx.strokeStyle = "rgba(13,34,29,.9)";
     ctx.strokeText(c.msg, sx(c.x), sy(c.y) - 90 - rise);
     ctx.fillStyle = c.color; ctx.fillText(c.msg, sx(c.x), sy(c.y) - 90 - rise);

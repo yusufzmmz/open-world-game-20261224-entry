@@ -1,4 +1,4 @@
-// OTTERFALL ATLAS v2 — living systems: bramble beasts with chase AI, tide that
+// OTTERFALL ATLAS v3 — living systems: bramble beasts with chase AI, tide that
 // turns the river current, wind that carries the glider, a storm front that
 // sweeps the valley, fishing ripples, race gates, viewpoints and crafting.
 // Route choice now has consequences: tide, wind, beasts and the front all
@@ -6,6 +6,7 @@
 
 import { BEAST_KINDS, FISH, VIEWPOINTS, UPGRADES, LANDMARKS } from "./config.js";
 import { seededRandom, riverDistance, terrainAt } from "./world.js";
+import { floodedAt, tideConsequence } from "./tide.js";
 
 // ---- Weather: tide, wind, storm front (all read off the day clock) ----
 export function tideAt(time) {
@@ -68,6 +69,7 @@ export function updateBeasts(state, dt, events) {
       ty = b.homeY + Math.cos(state.time * 0.33 + b.phase) * 70;
       sp = b.speed * 0.35;
     }
+    if (floodedAt(b.x, b.y, state.tideLevel ?? 1)) sp *= 0.42; // beasts wallow in the flood
     const dx = tx - b.x, dy = ty - b.y, len = Math.hypot(dx, dy) || 1;
     if (len > 8) { b.x += (dx / len) * sp * dt; b.y += (dy / len) * sp * dt; }
     if (d < 52 && state.vehicle !== "glider" && state.time > state.hurtUntil) {
@@ -112,7 +114,7 @@ export function buildRipples() {
 export function castFishing(state) {
   const p = state.player;
   const near = state.ripples.find((r) => Math.hypot(p.x - r.x, p.y - r.y) < 150)
-    || (riverDistance(p.x, p.y) < 90 ? { x: p.x, y: p.y } : null);
+    || (floodedAt(p.x, p.y, state.tideLevel ?? 1) ? { x: p.x, y: p.y } : null); // flood brings fish to the fields
   if (!near) return null;
   const idx = Math.floor(Math.abs(Math.sin(state.time * 1.7 + p.x * 0.01)) * FISH.length) % FISH.length;
   const fish = FISH[idx];
@@ -177,16 +179,6 @@ export function updateFx(state, dt) {
   state.particles = state.particles.filter((pt) => state.time < pt.until);
 }
 
-// Terrain consequence summary shown on the HUD strip.
-export function groundLabel(state) {
-  if (state.vehicle === "raft") return "ON THE RIVER — tide pushes you";
-  if (state.vehicle === "glider") return "AIRBORNE — wind pushes you";
-  if (state.vehicle === "cart") return "CART — roads are fast";
-  const t = terrainAt(state.player.x, state.player.y);
-  return {
-    river: "SWIMMING — slow", mountain: "STEEP — slow", fen: "SOFT FEN — slow",
-    forest: "MOTHWOOD SHADE", fields: "SUNSPILL FIELDS", coast: "BRINEGLASS SHORE",
-    meadow: "OPEN MEADOW",
-  }[t];
-}
+// HUD consequence line: what the tide is doing to your route right now.
+export function groundLabel(state) { return tideConsequence(state); }
 export { LANDMARKS };

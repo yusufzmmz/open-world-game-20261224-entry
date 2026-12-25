@@ -1,8 +1,8 @@
-// OTTERFALL ATLAS v2 — world data: 12 companions, 18 landmarks, 24 quests,
-// 5 modes, 36 tools, 6 bramble-beast kinds, 12 fish, 9 viewpoints, 8 upgrades.
-// One valley, 2600 x 1900 paces, six regions. The river remembers your route:
-// tide turns its current, wind carries the glider, a storm front sweeps the map,
-// and bramble beasts guard the shortcuts. Every name below is shown in game.
+// OTTERFALL ATLAS v3 — world data: 12 companions, 18 landmarks, 24 quests,
+// 5 modes, 36 tools, 6 sluices, 6 bramble-beast kinds, 12 fish, 9 viewpoints,
+// 8 upgrades. One valley, 2600 x 1900 paces, six regions, four tides: turn
+// the Tide Dial and the map rewrites itself — roads drown, fields sail.
+// 18 landmarks x 4 tides x 4 ways across = 288 crossings. Every name is shown.
 
 export const WORLD = { w: 2600, h: 1900, name: "Otterfall Valley" };
 
@@ -60,16 +60,16 @@ export const QUESTS = [
   { title: "Ring the Town Bell",        giver: "mara",  target: 0,  verb: "Ring",    reward: "Cart unlocked",        text: "Mara: Ring the bell so the valley knows the atlas is moving again." },
   { title: "Cart the Cider Barrels",    giver: "mara",  target: 1,  verb: "Deliver", reward: "12 atlas stamps",      text: "Mara: Roads are fast, grass is slow — and bramble beasts guard the shortcut. SPACE to splash!" },
   { title: "Count the Sunspill Sacks",  giver: "bram",  target: 2,  verb: "Count",   reward: "Stamina tonic",        text: "Bram: Count every sack by the silo. Sprinting eats stamina, tonics refill it." },
-  { title: "Raft the Mirror River",     giver: "tillo", target: 3,  verb: "Raft",    reward: "Raft unlocked",        text: "Tillo: The tide turns the current. Ride it with the flow, fight it and you crawl." },
+  { title: "Raft the Mirror River",     giver: "tillo", target: 3,  verb: "Raft",    reward: "Raft unlocked",        text: "Tillo: Turn the Tide Dial with T — flood the fields and sail straight over them." },
   { title: "Light the Fen Lanterns",    giver: "sable", target: 4,  verb: "Light",   reward: "Firefly jar",          text: "Sable: Five lanterns, one dusk. Fireflies gather where the light is kind." },
   { title: "Wake the Mothwood Hollow",  giver: "sable", target: 5,  verb: "Wake",    reward: "Mothwood stamp",       text: "Sable: Knock three times on the hollow oak. The moths remember routes." },
   { title: "Mend the Broken Arch",      giver: "bram",  target: 6,  verb: "Mend",    reward: "Bridge shortcut",      text: "Bram: One arch stone, one strong back. Then the east road is yours." },
   { title: "Chase the Kettle Falls",    giver: "wren",  target: 7,  verb: "Climb",   reward: "Climbing boots",       text: "Wren: Follow the white water up. The falls hide the summit path." },
   { title: "Light the Summit Beacon",   giver: "orin",  target: 8,  verb: "Light",   reward: "Summit stamp",         text: "Orin: Light it and the whole valley can see where you have been." },
   { title: "Rig the Valley Glider",     giver: "wren",  target: 9,  verb: "Rig",     reward: "Glider unlocked",      text: "Wren: Canvas, kettle pine, courage. Wind pushes the glider — read the wind arrow." },
-  { title: "Chart the Brineglass Tide", giver: "nami",  target: 10, verb: "Chart",   reward: "Tide chart",           text: "Nami: The lighthouse beam writes the tide. Read it, then run the shore." },
+  { title: "Chart the Brineglass Tide", giver: "nami",  target: 10, verb: "Chart",   reward: "Tide chart",           text: "Nami: My dial turns the whole valley. Low dries roads, flood drowns them — choose." },
   { title: "Open the Tidepool Market",  giver: "nami",  target: 11, verb: "Open",    reward: "Market + crafting",    text: "Nami: Spend stamps at my market. Press C to craft upgrades anywhere." },
-  { title: "Raise Juno's Dam",          giver: "juno",  target: 12, verb: "Build",   reward: "Calm-water shortcut",  text: "Juno: My dam slows the current here. Rafts cross the fen twice as fast now." },
+  { title: "Raise Juno's Dam",          giver: "juno",  target: 12, verb: "Build",   reward: "Calm-water shortcut",  text: "Juno: Crank my sluice with E and watch the fen become a lake road." },
   { title: "Break the Bramble Gate",    giver: "petra", target: 13, verb: "Fight",   reward: "Beast bell",           text: "Petra: Three thornbacks nest at the gate. Splash them with SPACE, mind your hearts." },
   { title: "Win Sol's River Race",      giver: "sol",   target: 14, verb: "Race",    reward: "Race ribbon",          text: "Sol: Eight gates, one clock. I am slow, but my clock is honest." },
   { title: "Fish Ivy's Stones",         giver: "ivy",   target: 15, verb: "Fish",    reward: "Fishing rod",          text: "Ivy: Press F at the ripple rings. Twelve fish kinds swim this valley." },
@@ -88,7 +88,7 @@ export const MODES = [
   { id: "story",   name: "Story Atlas",   blurb: "24 quests in order, route drawn for you" },
   { id: "roam",    name: "Free Roam",     blurb: "No route: 60 stamps, 36 fireflies, 12 fish" },
   { id: "storm",   name: "Storm Trial",   blurb: "Light 12 beacons before the front arrives" },
-  { id: "race",    name: "River Race",    blurb: "8 gates against Sol's clock, tide matters" },
+  { id: "race",    name: "River Race",    blurb: "8 gates against Sol's clock — flood for shortcuts" },
   { id: "firefly", name: "Firefly Night", blurb: "Dusk falls: jar 36 fireflies, dodge beasts" },
 ];
 
@@ -146,4 +146,4 @@ export const UPGRADES = [
   { name: "Golden Ribbon",     cost: 15, effect: "Companions follow faster" },
 ];
 
-export const COLLECTIBLES = { stamps: 60, fireflies: 36, beacons: 18 };
+export const COLLECTIBLES = { stamps: 60, fireflies: 36, beacons: 18, pearls: 24 };

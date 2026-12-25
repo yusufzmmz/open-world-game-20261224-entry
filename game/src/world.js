@@ -81,7 +81,7 @@ export function buildScatter() {
 
 export function buildCollectibles() {
   const rnd = seededRandom(777);
-  const stamps = [], fireflies = [];
+  const stamps = [], fireflies = [], pearls = [];
   while (stamps.length < COLLECTIBLES.stamps) {
     const x = 120 + rnd() * (WORLD.w - 240), y = 120 + rnd() * (WORLD.h - 240);
     if (terrainAt(x, y) !== "river") stamps.push({ x, y, got: false });
@@ -90,5 +90,12 @@ export function buildCollectibles() {
     const x = 200 + rnd() * 1400, y = 420 + rnd() * 900;
     if (terrainAt(x, y) !== "river") fireflies.push({ x, y, got: false, phase: rnd() * 6.28 });
   }
-  return { stamps, fireflies };
+  // Tide pearls rest in the lowlands: dry shells at low tide, glowing
+  // treasure only reachable once the flood covers them.
+  while (pearls.length < COLLECTIBLES.pearls) {
+    const x = 160 + rnd() * (WORLD.w - 320), y = 500 + rnd() * (WORLD.h - 640);
+    const t = terrainAt(x, y);
+    if (t === "fields" || t === "fen" || t === "coast") pearls.push({ x, y, got: false });
+  }
+  return { stamps, fireflies, pearls };
 }
