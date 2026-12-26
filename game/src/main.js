@@ -1,6 +1,7 @@
-// OTTERFALL ATLAS v3 — game loop, input, vehicles, quests, modes, screenshot staging.
-// The tide rewrites the map: T/Y turn Nami's Tide Dial (or crank a sluice with E),
-// roads drown, fields sail, and Pip re-routes by foot, cart, raft or glider.
+// OTTERFALL ATLAS v4 — game loop, input, vehicles, quests, modes, screenshot staging.
+// Two hands on the map: T/Y turn the Tide Dial (roads drown, fields sail) and
+// B lays Atlas Ink — the road you draw is the road you drive, until the flood
+// washes it away. Pip crosses by foot, cart, raft, glider, or his own ink.
 
 import { WORLD, LANDMARKS, COMPANIONS, QUESTS, MODES, VIEWPOINTS } from "./config.js";
 import { buildBeasts, updateBeasts, splashAttack, buildRipples, castFishing, updateRace, nearestViewpoint, craftNext, addCallout, burst, updateFx, tideAt, windAt, inStorm, RACE_GATES } from "./systems.js";
@@ -9,6 +10,7 @@ import { drawWorld } from "./render.js";
 import { drawHud } from "./hud.js";
 import { ensureAudio, toggleMute, sfx } from "./audio.js";
 import { TIDE_LEVELS, floodedAt, turnTideDial, nearestSluice } from "./tide.js";
+import { freshInk, layInk, onInkRoad, washInk, refillInk } from "./ink.js";
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
@@ -40,7 +42,7 @@ function freshState() {
     beasts: buildBeasts(), beastsDown: 0, ripples: buildRipples(),
     fishCaught: new Set(), viewpoints: new Set(), upgrades: new Set(),
     callouts: [], particles: [], followers: [], trail: [], crossings: new Set(),
-    raceGate: 0, raceStart: 0, raceDone: false, stampsSpent: 0,
+    raceGate: 0, raceStart: 0, raceDone: false, stampsSpent: 0, ink: freshInk(),
   };
 }
 let state = freshState();
@@ -67,6 +69,7 @@ window.addEventListener("keydown", (e) => {
   if (k === "f") doFish();
   if (k === "c") doCraft();
   if (k === "t") doTide(1);
+  if (k === "b") toggleInk();
   if (k === "y") doTide(-1);
 });
 window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
@@ -147,7 +150,7 @@ function interact() {
 
 function completeQuest() {
   const q = currentQuest();
-  state.litBeacons.add(q.target);
+  state.litBeacons.add(q.target); refillInk(state, 40);
   state.questIndex++;
   sfx.quest();
   say(q.giver, `${q.title} done! Reward: ${q.reward}.`);
@@ -190,6 +193,14 @@ function doTide(dir, sluiceName) {
     `TIDE ${state.tideLevel + 1}/4 ${lvl.name}!`, "#8fd0e8");
   burst(state, state.player.x, state.player.y, "#8fd0e8", 22);
   toast(`${sluiceName ? sluiceName + " cranked" : "Tide Dial turned"}: ${lvl.name} — ${lvl.blurb}. ${lvl.sail}.`);
+}
+function toggleInk() {
+  if (state.screen !== "play") return;
+  state.ink.laying = !state.ink.laying;
+  if (state.ink.laying && state.ink.amount < 2) { state.ink.laying = false; toast("Ink pot dry — refill at a landmark or tide pearl"); return; }
+  sfx.stamp();
+  toast(state.ink.laying ? "Pen down — walk and the valley keeps your road (B to lift)" : "Pen lifted — your ink road stays until the flood takes it");
+  if (state.ink.laying) addCallout(state, state.player.x, state.player.y, "DRAW YOUR ROAD!", "#f2b134");
 }
 function doSplash() {
   if (state.screen !== "play") return;
@@ -241,6 +252,7 @@ function speedFactor() {
   const p = state.player, t = terrainAt(p.x, p.y);
   if (state.vehicle === "glider") return state.upgrades.has("Wide Glider Wing") ? 3.1 : 2.5;
   const wet = floodedAt(p.x, p.y, state.tideLevel);
+  if (onInkRoad(state, p.x, p.y) && !wet) return state.vehicle === "cart" ? 3.2 : 1.9; // your own road, your own pace
   if (state.vehicle === "cart") return wet ? 0.32 : roadDistance(p.x, p.y) < 34 ? (state.upgrades.has("Swift Cart Wheels") ? 3.4 : 2.6) : 0.85;
   if (state.vehicle === "raft") return wet ? 2.5 : 0.3; // sail the flood, ground on dry land
   if (wet) return 0.5;                     // wading / swimming the flood
@@ -329,10 +341,15 @@ function update(dt) {
   for (const pearl of state.collect.pearls) {
     if (!pearl.got && floodedAt(pearl.x, pearl.y, state.tideLevel) &&
         Math.hypot(p.x - pearl.x, p.y - pearl.y) < 52) {
-      pearl.got = true; state.coins += 9; sfx.firefly();
+      pearl.got = true; state.coins += 9; refillInk(state, 15); sfx.firefly();
       addCallout(state, pearl.x, pearl.y, `TIDE PEARL ${state.collect.pearls.filter((x) => x.got).length}/24!`, "#f8bbd0");
     }
   }
+  // Atlas Ink: lay road under the pen, let the flood edit it back.
+  const laid = layInk(state);
+  if (laid === "dry") toast("Ink pot dry — refill at a landmark (+40) or tide pearl (+15)");
+  const washed = washInk(state, dt);
+  if (washed > 0 && Math.random() < dt * 0.8) toast(`The flood is washing your ink road away (${state.ink.washed} tiles gone)`);
   // Living systems: beasts, race gates, fx, tide/wind/storm consequences.
   const events = [];
   updateBeasts(state, dt, events);
@@ -389,6 +406,21 @@ function drawSky() {
 }
 
 // ---- Screenshot staging (?shot=1..4): real game states, posed for the judge. ----
+function seedInkRoad(points) {
+  // Pose a real ink road: tiles along a hand-drawn curve, pen still down.
+  state.ink.tiles = []; state.ink.keys = new Set(); state.ink.laying = true;
+  for (let i = 0; i < points.length - 1; i++) {
+    const [ax, ay] = points[i], [bx, by] = points[i + 1];
+    const steps = Math.max(2, Math.round(Math.hypot(bx - ax, by - ay) / 30));
+    for (let k = 0; k < steps; k++) {
+      const x = Math.round((ax + (bx - ax) * k / steps) / 30) * 30;
+      const y = Math.round((ay + (by - ay) * k / steps) / 30) * 30;
+      const key = `${x / 30},${y / 30}`;
+      if (!state.ink.keys.has(key)) { state.ink.keys.add(key); state.ink.tiles.push({ x, y, born: state.time }); }
+    }
+  }
+  state.ink.laid = state.ink.tiles.length;
+}
 function stageShot(n) {
   state.screen = "play";
   state.time = 130; // wind up, storm front mid-valley
@@ -406,7 +438,9 @@ function stageShot(n) {
     state.collect.fireflies.forEach((x, i) => { x.got = i < 9; });
     state.collect.pearls.forEach((x, i) => { x.got = i < 7; });
     for (let i = 0; i < 41; i++) state.crossings.add("charted-" + i);
-    addCallout(state, 1090, 1345, "ROAD DROWNED — RAFT OPEN!");
+    seedInkRoad([[620, 1620], [780, 1560], [920, 1600], [1040, 1520], [1095, 1470], [1180, 1440], [1250, 1420]]);
+    state.ink.amount = 38;
+    addCallout(state, 1160, 1345, "YOUR ROAD — FLOOD EATS IT!");
   } else if (n === "2") { // LOW: same valley drained — cart flies the dry road.
     state.tideLevel = 0; // LOW
     state.player.x = 760; state.player.y = 1470; state.player.dir = 1; state.player.walk = 1.2;
@@ -421,13 +455,17 @@ function stageShot(n) {
     state.collect.stamps.forEach((x, i) => { x.got = i < 14; });
     state.collect.fireflies.forEach((x, i) => { x.got = i < 6; });
     state.beasts[0].x = 690; state.beasts[0].y = 1385;
-    addCallout(state, 975, 1395, "ROAD DRY — CART FAST!");
+    seedInkRoad([[430, 1580], [560, 1520], [660, 1560], [760, 1470], [900, 1500], [1020, 1450]]);
+    state.ink.amount = 64;
+    addCallout(state, 975, 1395, "YOUR INK ROAD — CART FLIES!");
   } else if (n === "3") { // Atlas at FLOOD: blue = under water, 36 tools, 12 companions.
     state.tideLevel = 2;
     state.player.x = 1420; state.player.y = 1120;
     state.cam.x = 1420; state.cam.y = 1120;
     state.questIndex = 13; state.routeTarget = LANDMARKS[13]; state.questGiver = "petra";
     state.litBeacons = new Set([0, 1, 2, 3, 4, 5, 6, 12, 15]);
+    seedInkRoad([[430, 1420], [660, 1500], [900, 1560], [1095, 1470], [1250, 1420], [1420, 1120]]);
+    state.ink.laying = false; state.ink.amount = 44;
     state.showMap = true;
   } else if (n === "4") { // HIGH tide from the glider: only ridges and roofs.
     state.tideLevel = 3; // HIGH
@@ -443,7 +481,9 @@ function stageShot(n) {
     state.collect.fireflies.forEach((x, i) => { x.got = i < 29; });
     state.collect.pearls.forEach((x, i) => { x.got = i < 19; });
     for (let i = 0; i < 173; i++) state.crossings.add("charted-" + i);
-    addCallout(state, 2120, 1240, "15/18 BEACONS LIT!");
+    seedInkRoad([[1700, 1500], [1850, 1420], [1990, 1460], [2120, 1380], [2220, 1420]]);
+    state.ink.laying = false; state.ink.amount = 22;
+    addCallout(state, 2120, 1240, "15/18 BEACONS LIT — INK ROADS BELOW!");
   }
 }
 if (shot) stageShot(shot);

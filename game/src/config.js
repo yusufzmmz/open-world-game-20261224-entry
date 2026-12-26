@@ -1,8 +1,10 @@
-// OTTERFALL ATLAS v3 — world data: 12 companions, 18 landmarks, 24 quests,
+// OTTERFALL ATLAS v4 — world data: 12 companions, 18 landmarks, 24 quests,
 // 5 modes, 36 tools, 6 sluices, 6 bramble-beast kinds, 12 fish, 9 viewpoints,
 // 8 upgrades. One valley, 2600 x 1900 paces, six regions, four tides: turn
 // the Tide Dial and the map rewrites itself — roads drown, fields sail.
 // 18 landmarks x 4 tides x 4 ways across = 288 crossings. Every name is shown.
+// v4 adds Atlas Ink (ink.js): draw your own golden road, drive it fast,
+// and watch the flood wash it away when you turn the tide too far.
 
 export const WORLD = { w: 2600, h: 1900, name: "Otterfall Valley" };
 

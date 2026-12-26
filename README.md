@@ -4,10 +4,12 @@
 [![rank](https://make.fun/badge/best-open-world-game-20261224-0000/yusufzmmz/open-world-game-20261224-entry/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 [![reward](https://make.fun/badge/best-open-world-game-20261224-0000/yusufzmmz/open-world-game-20261224-entry/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 
-**OTTERFALL ATLAS v3 — turn the tide, rewrite the map: 18 landmarks × 4 tides × 4 ways = 288 crossings, 24 quests, 12 companions, 36 tools.**
+**OTTERFALL ATLAS v4 — draw the road, turn the tide: 18 landmarks × 4 tides × 4 ways = 288 crossings, 24 quests, 12 companions, 36 tools.**
 
-Pip the otter is the valley's atlas courier, and Pip carries Nami's **Tide
-Dial**. Turn it (**T** raise, **Y** lower) or crank one of **6 named sluice
+Pip the otter is the valley's atlas courier. Pip carries Nami's **Tide Dial**
+and a pot of **Atlas Ink**: press **B** and the road you walk becomes a golden
+road you can drive — cart-fast, beast-shy — until you raise the tide and the
+flood washes your own map away. Ink refills at landmarks and tide pearls. Turn it (**T** raise, **Y** lower) or crank one of **6 named sluice
 wheels** and the whole valley re-routes: at **LOW** tide the roads dry and
 the cart flies; at **FLOOD** those same roads drown and the fields become
 open water the raft sails straight over; at **HIGH** tide only ridges, roofs

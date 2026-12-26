@@ -1,10 +1,11 @@
-// OTTERFALL ATLAS v3 — rendering: terrain, river, roads, landmarks, animals, vehicles.
+// OTTERFALL ATLAS v4 — rendering: terrain, river, roads, landmarks, animals, vehicles.
 // Top-down with soft shadows and labelled landmarks so screenshots read at a glance.
 
 import { WORLD, LANDMARKS, COMPANIONS, VIEWPOINTS } from "./config.js";
 import { RACE_GATES, stormFrontX } from "./systems.js";
 import { RIVER, ROADS, terrainAt } from "./world.js";
 import { SLUICES, floodedAt } from "./tide.js";
+import { drawInkRoad } from "./ink.js";
 
 const TERRAIN_COLORS = {
   meadow: "#79b657", fields: "#d9b84a", forest: "#4e8f52", fen: "#6fae8d",
@@ -104,6 +105,8 @@ export function drawWorld(ctx, state, view) {
       }
     }
   }
+  // Atlas Ink road: golden, yours, drawn over land and shallows alike.
+  drawInkRoad(ctx, state, sx, sy, visible);
   // Sluice wheels: crank with E to raise the tide.
   for (const sluice of SLUICES) {
     if (!visible(sluice.x, sluice.y, 120)) continue;

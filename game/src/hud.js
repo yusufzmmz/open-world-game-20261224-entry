@@ -1,4 +1,4 @@
-// OTTERFALL ATLAS v3 — HUD: one-line mechanic banner, big tide gauge, quest card
+// OTTERFALL ATLAS v4 — HUD: one-line mechanic banner, big tide gauge, quest card
 // with best-crossing advice, minimap, counters, full atlas. Clean at thumbnail size.
 
 import { WORLD, LANDMARKS, COMPANIONS, QUESTS, MODES, TOOLS, REGIONS } from "./config.js";
@@ -23,8 +23,8 @@ export function drawHud(ctx, state, view) {
   const W = view.w;
   // Title banner: the mechanic in one line, scale as its proof.
   panel(ctx, W / 2 - 400, 10, 800, 62);
-  text(ctx, "OTTERFALL ATLAS v3 — TURN THE TIDE, REWRITE THE MAP", W / 2, 40, 27, "#ffd166", "center", true);
-  text(ctx, "18 landmarks × 4 tides × 4 ways = 288 crossings · 24 quests · 12 companions · 36 tools",
+  text(ctx, "OTTERFALL ATLAS v4 — DRAW THE ROAD, TURN THE TIDE", W / 2, 40, 27, "#ffd166", "center", true);
+  text(ctx, "the road you draw is the road you drive — until the flood washes it away",
     W / 2, 63, 15, "#e8f4ec", "center", true);
   drawTideGauge(ctx, state, view);
   drawQuestCard(ctx, state);
@@ -108,16 +108,21 @@ function drawQuestCard(ctx, state) {
 }
 
 function drawCounters(ctx, state, view) {
-  panel(ctx, 14, view.h - 118, 332, 104);
+  panel(ctx, 14, view.h - 132, 332, 118);
   const stamps = state.collect.stamps.filter((s) => s.got).length;
   const flies = state.collect.fireflies.filter((s) => s.got).length;
-  text(ctx, `♥ ${state.hearts}/${state.maxHearts}   ● ${state.coins} coins   ⚔ ${state.beastsDown} beasts`, 32, view.h - 90, 17, state.hearts <= 2 ? "#ff8a80" : "#fff", "left", true);
-  text(ctx, `Stamps ${stamps}/60 · Flies ${flies}/36 · Beacons ${state.litBeacons.size}/18`, 32, view.h - 66, 15, "#fff", "left", true);
-  text(ctx, `Fish ${state.fishCaught.size}/12 · Pearls ${(state.collect.pearls || []).filter((x) => x.got).length}/24 · Crossings ${state.crossings.size}/288`, 32, view.h - 44, 15, "#ffe9a8", "left", true);
+  text(ctx, `♥ ${state.hearts}/${state.maxHearts}   ● ${state.coins} coins   ⚔ ${state.beastsDown} beasts`, 32, view.h - 104, 17, state.hearts <= 2 ? "#ff8a80" : "#fff", "left", true);
+  text(ctx, `Stamps ${stamps}/60 · Flies ${flies}/36 · Beacons ${state.litBeacons.size}/18`, 32, view.h - 82, 15, "#fff", "left", true);
+  text(ctx, `Fish ${state.fishCaught.size}/12 · Pearls ${(state.collect.pearls || []).filter((x) => x.got).length}/24 · Crossings ${state.crossings.size}/288`, 32, view.h - 60, 15, "#ffe9a8", "left", true);
   // Stamina + vehicle line.
   ctx.fillStyle = "rgba(255,255,255,.25)"; roundRect(ctx, 32, view.h - 34, 150, 11, 6); ctx.fill();
   ctx.fillStyle = state.stamina > 25 ? "#8be26a" : "#ff8a80";
   roundRect(ctx, 32, view.h - 34, 150 * state.stamina / 100, 11, 6); ctx.fill();
+  // Ink pot gauge: gold while the pen is down.
+  ctx.fillStyle = "rgba(255,255,255,.25)"; roundRect(ctx, 32, view.h - 50, 150, 9, 5); ctx.fill();
+  ctx.fillStyle = state.ink.laying ? "#ffd166" : "#c98a2d";
+  roundRect(ctx, 32, view.h - 50, 150 * state.ink.amount / 100, 9, 5); ctx.fill();
+  text(ctx, `INK ${Math.round(state.ink.amount)}${state.ink.laying ? " · PEN DOWN" : " · B draw"}`, 194, view.h - 44, 13, "#ffd166", "left", true);
   const veh = { foot: "ON FOOT · Shift", cart: "CART · E off",
     raft: "RAFT · E off", glider: "GLIDER · G land" }[state.vehicle];
   text(ctx, veh, 194, view.h - 24, 14, "#ffe9a8", "left", true);
@@ -154,6 +159,13 @@ export function drawMinimap(ctx, state, view) {
   for (const road of ROADS) {
     ctx.beginPath(); road.forEach(([rx, ry], i) => (i ? ctx.lineTo(mx(rx), my(ry)) : ctx.moveTo(mx(rx), my(ry)))); ctx.stroke();
   }
+  // Your ink road on the minimap: gold, exactly where you drew it.
+  if (state.ink.tiles.length > 1) {
+    ctx.strokeStyle = "#f2b134"; ctx.lineWidth = 3.5; ctx.lineJoin = "round";
+    ctx.beginPath();
+    state.ink.tiles.forEach((t, i) => (i ? ctx.lineTo(mx(t.x), my(t.y)) : ctx.moveTo(mx(t.x), my(t.y))));
+    ctx.stroke();
+  }
   // Route on the minimap too.
   if (state.routeTarget) {
     ctx.strokeStyle = "#fff3b0"; ctx.lineWidth = 3; ctx.setLineDash([2, 6]); ctx.lineCap = "round";
@@ -183,7 +195,7 @@ export function drawAtlasMap(ctx, state, view) {
   const W = view.w, H = view.h;
   ctx.fillStyle = "rgba(8,24,20,.78)"; ctx.fillRect(0, 0, W, H);
   panel(ctx, 60, 44, W - 120, H - 88, "rgba(247,238,214,.97)");
-  text(ctx, "OTTERFALL ATLAS v3 — turn the tide: 18 landmarks × 4 tides × 4 ways = 288 crossings", W / 2, 84, 25, "#264653", "center", true);
+  text(ctx, "OTTERFALL ATLAS v4 — draw the road, turn the tide: 288 crossings", W / 2, 84, 25, "#264653", "center", true);
   const mx = (wx) => 100 + (wx / WORLD.w) * (W - 545);
   const my = (wy) => 110 + (wy / WORLD.h) * (H - 230);
   ctx.save(); roundRect(ctx, 92, 100, W - 492, H - 210, 14); ctx.clip();
@@ -202,6 +214,12 @@ export function drawAtlasMap(ctx, state, view) {
   ctx.strokeStyle = "#e0c084"; ctx.lineWidth = 6;
   for (const road of ROADS) {
     ctx.beginPath(); road.forEach(([x, y], i) => (i ? ctx.lineTo(mx(x), my(y)) : ctx.moveTo(mx(x), my(y)))); ctx.stroke();
+  }
+  if (state.ink.tiles.length > 1) {
+    ctx.strokeStyle = "#f2b134"; ctx.lineWidth = 7; ctx.lineJoin = "round";
+    ctx.beginPath();
+    state.ink.tiles.forEach((t, i) => (i ? ctx.lineTo(mx(t.x), my(t.y)) : ctx.moveTo(mx(t.x), my(t.y))));
+    ctx.stroke();
   }
   if (state.routeTarget) {
     ctx.strokeStyle = "#e64533"; ctx.lineWidth = 4; ctx.setLineDash([3, 9]); ctx.lineCap = "round";
@@ -256,15 +274,15 @@ function drawTitle(ctx, state, view) {
   ctx.fillStyle = "rgba(8,24,20,.45)"; ctx.fillRect(0, 0, view.w, view.h);
   panel(ctx, view.w / 2 - 380, 118, 760, 470);
   text(ctx, "OTTERFALL ATLAS", view.w / 2, 222, 52, "#ffd166", "center", true);
-  text(ctx, "Turn the tide and the map rewrites itself: roads drown, fields sail.", view.w / 2, 258, 19, "#e8f4ec", "center", true);
-  text(ctx, "18 landmarks × 4 tides × 4 ways = 288 crossings · 24 quests · 12 companions · 36 tools", view.w / 2, 288, 17, "#ffe9a8", "center", true);
+  text(ctx, "Draw your own road in golden ink. Turn the tide and the flood edits it back.", view.w / 2, 258, 19, "#e8f4ec", "center", true);
+  text(ctx, "the road you draw is the road you drive — until the flood washes it away", view.w / 2, 288, 17, "#ffe9a8", "center", true);
   MODES.forEach((m, i) => {
     const y = 326 + i * 48, sel = state.modeIndex === i;
     if (sel) { ctx.fillStyle = "rgba(255,209,102,.25)"; roundRect(ctx, view.w / 2 - 300, y - 28, 600, 42, 12); ctx.fill(); }
     text(ctx, `${i + 1}. ${m.name}`, view.w / 2 - 270, y, 23, sel ? "#ffd166" : "#fff", "left", true);
     text(ctx, m.blurb, view.w / 2 + 30, y, 16, "#d7e8dc", "left");
   });
-  text(ctx, "WASD move · T/Y turn tide · E sluice/interact · SPACE splash · F fish · C craft · G glider · M map",
+  text(ctx, "WASD move · B draw ink road · T/Y turn tide · E interact · SPACE splash · F fish · G glider · M map",
     view.w / 2, 556, 15, "#a9c6b4", "center");
   text(ctx, "Press ENTER or click to start", view.w / 2, 582, 19, "#fff", "center", true);
 }
